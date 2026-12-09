@@ -1,0 +1,299 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum ChargingState {
+  UNKNOWN
+  CHARGING
+  NOT_CHARGING
+  CHARGED
+  DISCONNECTED
+}
+
+enum IntegrationProvider {
+  MOCK
+  EXPERIMENTAL_CERBERUS
+}
+
+enum IntegrationAuthStatus {
+  MOCK_ACTIVE
+  CONNECTED
+  EXPIRED
+  DISCONNECTED
+  ERROR
+}
+
+enum SessionStatus {
+  ACTIVE
+  CUTOFF_IN_PROGRESS
+  COMPLETED
+  MANUAL_STOPPED
+  FAILED
+  ABORTED
+}
+
+enum StopReason {
+  AUTO_CUTOFF
+  MANUAL_APP
+  EXTERNAL_UNPLUG
+  FULL_CHARGE
+  ERROR
+}
+
+enum CommandType {
+  START_CHARGING
+  STOP_CHARGING
+}
+
+enum CommandTrigger {
+  AUTO_CUTOFF
+  MANUAL_USER
+}
+
+enum CommandStatus {
+  PENDING
+  SENT
+  ACKNOWLEDGED
+  VERIFIED_SUCCESS
+  VERIFICATION_FAILED
+  FAILED
+}
+
+enum AutomationEventType {
+  BATTERY_READING_RECEIVED
+  THRESHOLD_DETECTED
+  OFF_COMMAND_INITIATED
+  OFF_COMMAND_ACKNOWLEDGED
+  CHARGING_STOPPED_VERIFIED
+  COMMAND_FAILED
+  RETRY_ATTEMPT
+  API_CONNECTION_FAILURE
+  STALE_READING_SKIPPED
+  AUTH_EXPIRED
+  MANUAL_OVERRIDE
+}
+
+enum LogLevel {
+  INFO
+  WARN
+  ERROR
+}
+
+enum NotificationEventType {
+  CHARGING_STARTED
+  THRESHOLD_REACHED
+  OFF_COMMAND_INITIATED
+  CHARGING_STOPPED_VERIFIED
+  CUTOFF_FAILED
+  MONITORING_UNAVAILABLE
+  SCOOTER_DISCONNECTED
+  AUTH_EXPIRED
+  STALE_READING
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  DELIVERED
+  LOGGED_ONLY
+  FAILED
+}
+
+model User {
+  id              String            @id @default(uuid())
+  email           String            @unique
+  passwordHash    String
+  displayName     String
+  apnsDeviceToken String?           @db.VarChar(255)
+  isActive        Boolean           @default(true)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  scooters        Scooter[]
+  refreshTokens   RefreshToken[]
+  notifications   NotificationLog[]
+
+  @@index([email])
+}
+
+model RefreshToken {
+  id          String    @id @default(uuid())
+  userId      String
+  tokenHash   String    @unique
+  familyId    String
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  replacedBy  String?
+  createdAt   DateTime  @default(now())
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+model Scooter {
+  id                 String                @id @default(uuid())
+  userId             String
+  externalVehicleId  String
+  name               String
+  model              String
+  registrationNumber String?
+  isConnected        Boolean               @default(false)
+  lastBatteryPercent Int?
+  lastChargingState  ChargingState         @default(UNKNOWN)
+  lastSyncedAt       DateTime?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  user               User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  integration        ScooterIntegration?
+  chargingSettings   ChargingSettings?
+  batteryReadings    BatteryReading[]
+  chargingSessions   ChargingSession[]
+  automationLogs     ChargingAutomationLog[]
+  remoteCommands     RemoteCommand[]
+
+  @@unique([userId, externalVehicleId])
+  @@index([userId])
+}
+
+model ScooterIntegration {
+  id                   String                @id @default(uuid())
+  scooterId            String                @unique
+  providerType         IntegrationProvider   @default(MOCK)
+  authStatus           IntegrationAuthStatus @default(MOCK_ACTIVE)
+  encryptedCredentials String?               @db.Text
+  tokenExpiresAt       DateTime?
+  lastSuccessSyncAt    DateTime?
+  lastErrorMessage     String?               @db.VarChar(500)
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  scooter              Scooter               @relation(fields: [scooterId], references: [id], onDelete: Cascade)
+}
+
+model ChargingSettings {
+  id                   String   @id @default(uuid())
+  scooterId            String   @unique
+  targetPercent        Int      @default(90)
+  autoCutoffEnabled    Boolean  @default(true)
+  notificationsEnabled Boolean  @default(true)
+  notifyOnStart        Boolean  @default(true)
+  notifyOnThreshold    Boolean  @default(true)
+  notifyOnStopVerified Boolean  @default(true)
+  notifyOnFailure      Boolean  @default(true)
+  confirmManualActions Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  scooter              Scooter  @relation(fields: [scooterId], references: [id], onDelete: Cascade)
+}
+
+model BatteryReading {
+  id               String   @id @default(uuid())
+  scooterId        String
+  batteryPercent   Int
+  isCharging       Boolean
+  chargerConnected Boolean
+  isConnected      Boolean
+  estimatedRangeKm Decimal? @db.Decimal(6, 2)
+  sourceTimestamp  DateTime
+  receivedAt       DateTime @default(now())
+  isStale          Boolean  @default(false)
+
+  scooter          Scooter  @relation(fields: [scooterId], references: [id], onDelete: Cascade)
+
+  @@index([scooterId, receivedAt(sort: Desc)])
+}
+
+model ChargingSession {
+  id                   String                  @id @default(uuid())
+  scooterId            String
+  status               SessionStatus           @default(ACTIVE)
+  stopReason           StopReason?
+  targetPercent        Int
+  startBatteryPercent  Int
+  finalBatteryPercent  Int?
+  startedAt            DateTime
+  endedAt              DateTime?
+  durationSeconds      Int?
+  cutoffCommandIssued  Boolean                 @default(false)
+  cutoffLockAcquiredAt DateTime?
+  cutoffVerified       Boolean                 @default(false)
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+
+  scooter              Scooter                 @relation(fields: [scooterId], references: [id], onDelete: Cascade)
+  automationLogs       ChargingAutomationLog[]
+  remoteCommands       RemoteCommand[]
+  notifications        NotificationLog[]
+
+  @@index([scooterId, status])
+  @@index([scooterId, startedAt(sort: Desc)])
+}
+
+model RemoteCommand {
+  id                String         @id @default(uuid())
+  sessionId         String?
+  scooterId         String
+  idempotencyKey    String         @unique
+  commandType       CommandType
+  triggerSource     CommandTrigger
+  status            CommandStatus  @default(PENDING)
+  attemptCount      Int            @default(0)
+  providerRequestId String?
+  errorMessage      String?        @db.VarChar(500)
+  sentAt            DateTime?
+  acknowledgedAt    DateTime?
+  verifiedAt        DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  session           ChargingSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  scooter           Scooter          @relation(fields: [scooterId], references: [id], onDelete: Cascade)
+
+  @@index([scooterId, createdAt(sort: Desc)])
+  @@index([sessionId])
+}
+
+model ChargingAutomationLog {
+  id        String              @id @default(uuid())
+  scooterId String
+  sessionId String?
+  eventType AutomationEventType
+  level     LogLevel            @default(INFO)
+  message   String              @db.VarChar(500)
+  metadata  Json?
+  createdAt DateTime            @default(now())
+
+  scooter   Scooter             @relation(fields: [scooterId], references: [id], onDelete: Cascade)
+  session   ChargingSession?    @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([scooterId, createdAt(sort: Desc)])
+  @@index([sessionId])
+}
+
+model NotificationLog {
+  id              String                     @id @default(uuid())
+  userId          String
+  sessionId       String?
+  eventType       NotificationEventType
+  title           String
+  body            String                     @db.VarChar(500)
+  deliveryChannel String
+  deliveryStatus  NotificationDeliveryStatus @default(PENDING)
+  dedupeKey       String?
+  sentAt          DateTime?
+  createdAt       DateTime                   @default(now())
+
+  user            User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session         ChargingSession?           @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([dedupeKey])
+}
