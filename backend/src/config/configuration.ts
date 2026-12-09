@@ -34,6 +34,16 @@ export interface AppConfig {
     bundleId: string;
     privateKeyPath: string;
   };
+  ntfy: {
+    enabled: boolean;
+    serverUrl: string;
+    topic: string;
+  };
+  telegram: {
+    enabled: boolean;
+    botToken: string;
+    chatId: string;
+  };
 }
 
 export default (): AppConfig => {
@@ -89,6 +99,16 @@ export default (): AppConfig => {
       teamId: process.env.APNS_TEAM_ID || '',
       bundleId: process.env.APNS_BUNDLE_ID || 'com.athercharge90.ios',
       privateKeyPath: process.env.APNS_PRIVATE_KEY_PATH || '',
+    },
+    ntfy: {
+      enabled: process.env.NTFY_ENABLED === 'true',
+      serverUrl: (process.env.NTFY_SERVER_URL || 'https://ntfy.sh').replace(/\/+$/, ''),
+      topic: process.env.NTFY_TOPIC || '',
+    },
+    telegram: {
+      enabled: process.env.TELEGRAM_ENABLED === 'true',
+      botToken: process.env.TELEGRAM_BOT_TOKEN || '',
+      chatId: process.env.TELEGRAM_CHAT_ID || '',
     },
   };
 };
