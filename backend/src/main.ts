@@ -50,7 +50,7 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup(`${apiPrefix}/docs`, app, document);
 
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
   logger.log(`AtherCharge 90 backend listening on http://localhost:${port}/${apiPrefix}`);
   logger.log(`Swagger docs available at http://localhost:${port}/${apiPrefix}/docs`);
 }
