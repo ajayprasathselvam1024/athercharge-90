@@ -26,7 +26,7 @@
   <script>
     const input = document.getElementById('apiUrl');
     const output = document.getElementById('output');
-    input.value = localStorage.getItem('ac90_api_url') || 'http://localhost:3000/api';
+    input.value = localStorage.getItem('ac90_api_url') || 'https://athercharge-90-production.up.railway.app/api';
     document.getElementById('checkBtn').addEventListener('click', async () => {
       const base = input.value.replace(/\/+$/, '');
       localStorage.setItem('ac90_api_url', base);

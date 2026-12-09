@@ -1,7 +1,7 @@
 import Foundation
 
 public actor APIClient {
-    public static let defaultBaseURL = "http://localhost:3000/api"
+    public static let defaultBaseURL = "https://athercharge-90-production.up.railway.app/api"
     private static let baseURLStorageKey = "ac90_backend_base_url"
 
     private let session: URLSession
