@@ -1,7 +1,9 @@
-import { Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { AuthenticatedUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { AtherIntegrationService } from './ather-integration.service';
+import { ConfigureTokenDto } from './dto/configure-token.dto';
 
 @ApiTags('Integration')
 @ApiBearerAuth()
@@ -13,6 +15,20 @@ export class AtherIntegrationController {
   @ApiOperation({ summary: 'Get active Ather integration status (never exposes secrets)' })
   getStatus(@CurrentUser() user: AuthenticatedUser) {
     return this.integrationService.getIntegrationStatus(user.userId);
+  }
+
+  @Post('configure-token')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Store owner-supplied Ather Bearer token encrypted at rest on backend (Option 1 experimental mode)',
+  })
+  configureToken(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ConfigureTokenDto,
+  ) {
+    return this.integrationService.configureOwnerToken(user.userId, dto);
   }
 
   @Post('test')

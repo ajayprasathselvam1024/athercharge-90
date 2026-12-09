@@ -1,6 +1,9 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { IntegrationAuthStatus } from '@prisma/client';
+import { ConfigService } from '@nestjs/config';
+import { IntegrationAuthStatus, IntegrationProvider } from '@prisma/client';
+import { encryptSecret } from '../common/crypto/token-cipher.util';
 import { PrismaService } from '../prisma/prisma.service';
+import { ConfigureTokenDto } from './dto/configure-token.dto';
 import {
   ATHER_PROVIDER,
   AtherProvider,
@@ -23,6 +26,7 @@ export interface IntegrationStatusView {
 export class AtherIntegrationService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly configService: ConfigService,
     @Inject(ATHER_PROVIDER) private readonly provider: AtherProvider,
   ) {}
 
@@ -61,6 +65,46 @@ export class AtherIntegrationService {
       lastSuccessSyncAt: integration?.lastSuccessSyncAt ?? null,
       lastErrorMessage: integration?.lastErrorMessage ?? null,
     };
+  }
+
+  async configureOwnerToken(
+    userId: string,
+    dto: ConfigureTokenDto,
+  ): Promise<IntegrationStatusView> {
+    const scooter = await this.getPrimaryScooterForUser(userId);
+    const key =
+      this.configService.get<string>('ather.credentialEncryptionKey') ||
+      'dev_only_aes_key_material_change_in_prod';
+
+    const encryptedCredentials = encryptSecret(
+      JSON.stringify({ bearerToken: dto.bearerToken.trim() }),
+      key,
+    );
+
+    if (dto.externalVehicleId && dto.externalVehicleId.trim() !== scooter.externalVehicleId) {
+      await this.prisma.scooter.update({
+        where: { id: scooter.id },
+        data: { externalVehicleId: dto.externalVehicleId.trim() },
+      });
+    }
+
+    await this.prisma.scooterIntegration.upsert({
+      where: { scooterId: scooter.id },
+      update: {
+        providerType: IntegrationProvider.EXPERIMENTAL_CERBERUS,
+        authStatus: IntegrationAuthStatus.CONNECTED,
+        encryptedCredentials,
+        lastErrorMessage: null,
+      },
+      create: {
+        scooterId: scooter.id,
+        providerType: IntegrationProvider.EXPERIMENTAL_CERBERUS,
+        authStatus: IntegrationAuthStatus.CONNECTED,
+        encryptedCredentials,
+      },
+    });
+
+    return this.getIntegrationStatus(userId);
   }
 
   async testConnection(userId: string): Promise<ConnectionTestResult> {

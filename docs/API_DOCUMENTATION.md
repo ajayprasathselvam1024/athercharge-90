@@ -60,6 +60,7 @@
 | `GET` | `/api/charging/history` | Bearer | Paginated charging sessions (`date`, `startedAt`, `startBatteryPercent`, `finalBatteryPercent`, `durationSeconds`, `targetPercent`, `stopReason`, `cutoffVerified`) |
 | `GET` | `/api/charging/automation-logs` | Bearer | Paginated `ChargingAutomationLog` entries (`BATTERY_READING_RECEIVED`, `THRESHOLD_DETECTED`, etc.) |
 | `GET` | `/api/integration/status` | Bearer | Provider type, integration auth status, last successful sync, error state (zero secrets exposed) |
+| `POST` | `/api/integration/configure-token` | Bearer | Encrypts and stores owner-supplied Ather Bearer token server-side for Option 1 experimental mode |
 | `POST` | `/api/integration/test` | Bearer | Runs `provider.testConnection()` and updates integration health metadata |
 | `POST` | `/api/integration/disconnect` | Bearer | Disconnects integration cleanly and pauses automated commands |
 | `GET` | `/api/notifications` | Bearer | Paginated `NotificationLog` history |
