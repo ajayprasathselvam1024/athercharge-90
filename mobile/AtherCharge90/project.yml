@@ -30,6 +30,7 @@ targets:
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.athercharge90.ios
       PRODUCT_NAME: AtherCharge 90
+      PRODUCT_MODULE_NAME: AtherCharge90
       TARGETED_DEVICE_FAMILY: "1"
       CURRENT_PROJECT_VERSION: "1"
       MARKETING_VERSION: "1.0.0"
@@ -48,4 +49,5 @@ targets:
       - target: AtherCharge90
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.athercharge90.ios.tests
+      GENERATE_INFOPLIST_FILE: YES
       TARGETED_DEVICE_FAMILY: "1"
