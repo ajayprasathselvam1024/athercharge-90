@@ -84,7 +84,14 @@ describe('AtherCharge 90 API (e2e)', () => {
         const record = state.refreshTokens.get(where.tokenHash);
         return Promise.resolve(record ? { ...record, user: state.user } : null);
       }),
-      update: jest.fn(() => Promise.resolve({})),
+      update: jest.fn(({ where, data }: { where: { id: string }; data: any }) => {
+        for (const [k, v] of state.refreshTokens.entries()) {
+          if (v.id === where.id) {
+            state.refreshTokens.set(k, { ...v, ...data });
+          }
+        }
+        return Promise.resolve({});
+      }),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     scooter: {
@@ -106,6 +113,10 @@ describe('AtherCharge 90 API (e2e)', () => {
       updateMany: jest.fn(({ data }: { data: any }) => {
         Object.assign(state.integration, data);
         return Promise.resolve({ count: 1 });
+      }),
+      upsert: jest.fn(({ update }: { update: any }) => {
+        Object.assign(state.integration, update);
+        return Promise.resolve({ ...state.integration });
       }),
     },
     chargingSettings: {
@@ -163,6 +174,16 @@ describe('AtherCharge 90 API (e2e)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    const expressApp = app.getHttpAdapter().getInstance();
+    if (typeof expressApp?.disable === 'function') {
+      expressApp.disable('x-powered-by');
+    }
+    app.use((_req: unknown, res: { setHeader: (k: string, v: string) => void }, next: () => void) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('X-Frame-Options', 'DENY');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      next();
+    });
     app.setGlobalPrefix('api');
     app.useGlobalPipes(
       new ValidationPipe({
@@ -230,5 +251,49 @@ describe('AtherCharge 90 API (e2e)', () => {
       .set('Authorization', `Bearer ${accessToken}`)
       .expect(200);
     expect(Array.isArray(notifRes.body.data.items)).toBe(true);
+  });
+
+  it('enforces DTO whitelist, security headers, refresh rotation replay protection, and secret-free integration status', async () => {
+    const loginRes = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ email: 'owner@athercharge90.local', password: 'AtherRiztaZ!90' })
+      .expect(200);
+
+    expect(loginRes.headers['x-content-type-options']).toBe('nosniff');
+    expect(loginRes.headers['x-frame-options']).toBe('DENY');
+
+    const accessToken = loginRes.body.data.accessToken as string;
+    const refreshToken = loginRes.body.data.refreshToken as string;
+
+    // Reject unknown DTO property
+    await request(app.getHttpServer())
+      .patch('/api/charging/settings')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ targetPercent: 90, unexpectedField: 'injected' })
+      .expect(400);
+
+    // Store encrypted token and confirm raw secret is never echoed
+    const rawSecret = 'secret-ather-bearer-token-value-123456';
+    const configRes = await request(app.getHttpServer())
+      .post('/api/integration/configure-token')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ bearerToken: rawSecret })
+      .expect(200);
+
+    expect(configRes.body.data.hasStoredCredentials).toBe(true);
+    expect(JSON.stringify(configRes.body)).not.toContain(rawSecret);
+    expect(JSON.stringify(configRes.body)).not.toContain('encryptedCredentials');
+
+    // Refresh token rotation succeeds once, then replay returns 401
+    const firstRefresh = await request(app.getHttpServer())
+      .post('/api/auth/refresh')
+      .send({ refreshToken })
+      .expect(200);
+    expect(firstRefresh.body.data.refreshToken).not.toBe(refreshToken);
+
+    await request(app.getHttpServer())
+      .post('/api/auth/refresh')
+      .send({ refreshToken })
+      .expect(401);
   });
 });

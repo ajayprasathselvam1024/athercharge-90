@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AtherCharge 90 — Status Console</title>
+  <style>
+    :root { color-scheme: dark; --bg: #07130f; --card: #0e201a; --accent: #16e07a; --text: #f0fdf4; --muted: #86efac; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); display: grid; place-items: center; min-height: 100vh; padding: 20px; }
+    .card { width: 100%; max-width: 520px; background: var(--card); border: 1px solid rgba(22,224,122,0.22); border-radius: 20px; padding: 24px; box-shadow: 0 20px 50px rgba(0,0,0,0.4); }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; }
+    p { margin: 0 0 18px; color: #9ca3af; font-size: 0.92rem; }
+    input, button { width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); background: #07130f; color: var(--text); font-size: 0.95rem; margin-bottom: 10px; }
+    button { background: var(--accent); color: #052e16; font-weight: 700; border: none; cursor: pointer; }
+    pre { background: #040b09; padding: 14px; border-radius: 12px; overflow-x: auto; font-size: 0.82rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>AtherCharge 90</h1>
+    <p>Optional Netlify-hosted status check console for your NestJS backend.</p>
+    <input id="apiUrl" type="url" placeholder="https://your-backend.up.railway.app/api" />
+    <button id="checkBtn">Check Backend Health</button>
+    <pre id="output">Enter your backend /api URL and click Check Backend Health.</pre>
+  </main>
+  <script>
+    const input = document.getElementById('apiUrl');
+    const output = document.getElementById('output');
+    input.value = localStorage.getItem('ac90_api_url') || 'http://localhost:3000/api';
+    document.getElementById('checkBtn').addEventListener('click', async () => {
+      const base = input.value.replace(/\/+$/, '');
+      localStorage.setItem('ac90_api_url', base);
+      output.textContent = 'Checking ' + base + '/health ...';
+      try {
+        const res = await fetch(base + '/health');
+        const json = await res.json();
+        output.textContent = JSON.stringify(json, null, 2);
+      } catch (err) {
+        output.textContent = 'Failed: ' + (err && err.message ? err.message : String(err));
+      }
+    });
+  </script>
+</body>
+</html>

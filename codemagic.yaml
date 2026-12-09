@@ -1,0 +1,51 @@
+workflows:
+  ios-simulator-verify:
+    name: AtherCharge 90 Simulator & Test Check (Free)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen and Generate Project
+        script: |
+          which xcodegen || brew install xcodegen
+          cd mobile/AtherCharge90
+          xcodegen generate
+      - name: Run Unit Tests
+        script: |
+          cd mobile/AtherCharge90
+          xcodebuild test \
+            -project AtherCharge90.xcodeproj \
+            -scheme AtherCharge90 \
+            -destination 'platform=iOS Simulator,name=iPhone 16'
+
+  ios-testflight-release:
+    name: AtherCharge 90 Signed TestFlight Release
+    max_build_duration: 45
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: AtherCharge90_ASC
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.athercharge90.ios
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen and Generate Project
+        script: |
+          which xcodegen || brew install xcodegen
+          cd mobile/AtherCharge90
+          xcodegen generate
+      - name: Apply Signing Profiles
+        script: xcode-project use-profiles
+      - name: Build Signed IPA
+        script: |
+          xcode-project build-ipa \
+            --project mobile/AtherCharge90/AtherCharge90.xcodeproj \
+            --scheme AtherCharge90
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

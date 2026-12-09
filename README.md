@@ -8,8 +8,11 @@ AtherCharge 90 is a personal EV charging automation system designed to monitor b
 
 ## Current Project Phase
 
-**Phase 5 Complete — Option 1 Experimental Cerberus Adapter (`ExperimentalCerberusProvider`) & Manual Scooter Verification Mode.**  
-Next up: **Phase 6 & Phase 7 — Comprehensive Hardening, Docker/Railway CI, and Cloud macOS iOS Build Pipeline.**
+**All 7 Implementation Phases Complete (Mock-Verified; Real Rizta Z Supervised Run Pending Owner Token).**
+
+- Backend: NestJS + Prisma + MySQL + Monitoring & Cutoff Engine + Option 1 `ExperimentalCerberusProvider` (8 unit suites / 43 tests + e2e hardened)
+- iOS App: Native SwiftUI + MVVM + Keychain + SwiftData + XcodeGen (`mobile/AtherCharge90`)
+- DevOps & Cloud macOS: `Dockerfile`, `docker-compose.yml`, `backend/railway.json`, `netlify.toml` + `web-status/`, `.github/workflows/ci.yml`, and `codemagic.yaml`
 
 > [!IMPORTANT]
 > **Ather API Feasibility Finding:** Ather Energy does **not** provide an official public developer API or third-party OAuth flow. Community projects (`aamirxs/athr-plus-ios`, `karmugilen/athr-plus`, `NoobPratik/ather-home-assistant`) interact with Ather's undocumented mobile gateway (`cerberus.ather.io`), where login OTP verification is gated by **Firebase App Check**. Accordingly, AtherCharge 90 is architected around a strict `AtherProvider` abstraction with a deterministic `MockAtherProvider` enabled by default, ensuring zero credential exposure, zero App Check circumvention, and safe verification before any real scooter testing. See [docs/ATHER_API_FEASIBILITY.md](docs/ATHER_API_FEASIBILITY.md).

@@ -1,0 +1,105 @@
+name: AtherCharge 90 CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  backend-ci:
+    name: Backend Lint, Build & Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: TypeScript Lint
+        run: npm run lint
+
+      - name: NestJS Build
+        run: npm run build
+
+      - name: Unit Tests
+        run: npm test
+
+      - name: E2E Tests
+        run: npm run test:e2e
+
+  ios-ci:
+    name: iOS SwiftUI Build & Unit Tests (macOS)
+    runs-on: macos-14
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          ls -d /Applications/Xcode* || true
+          if [ -d "/Applications/Xcode_16.2.app" ]; then
+            sudo xcode-select -s /Applications/Xcode_16.2.app
+          elif [ -d "/Applications/Xcode_16.0.app" ]; then
+            sudo xcode-select -s /Applications/Xcode_16.0.app
+          fi
+          xcodebuild -version
+
+      - name: Generate Xcode Project with XcodeGen
+        run: |
+          which xcodegen || brew install xcodegen
+          cd mobile/AtherCharge90
+          xcodegen generate
+
+      - name: Run XCTest on iOS Simulator
+        run: |
+          cd mobile/AtherCharge90
+          xcodebuild test \
+            -project AtherCharge90.xcodeproj \
+            -scheme AtherCharge90 \
+            -destination 'platform=iOS Simulator,name=iPhone 16'
+
+      - name: Build Unsigned Release Archive
+        run: |
+          cd mobile/AtherCharge90
+          mkdir -p build
+          xcodebuild archive \
+            -project AtherCharge90.xcodeproj \
+            -scheme AtherCharge90 \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/AtherCharge90.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS=""
+
+      - name: Package Unsigned IPA Artifact
+        run: |
+          cd mobile/AtherCharge90
+          mkdir -p Payload
+          cp -r build/AtherCharge90.xcarchive/Products/Applications/*.app Payload/
+          zip -qr AtherCharge90-unsigned.ipa Payload
+
+      - name: Upload Unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: AtherCharge90-unsigned-ipa
+          path: mobile/AtherCharge90/AtherCharge90-unsigned.ipa
+          retention-days: 14

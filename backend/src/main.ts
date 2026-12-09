@@ -14,6 +14,17 @@ async function bootstrap() {
   const apiPrefix = configService.get<string>('apiPrefix') || 'api';
   const port = configService.get<number>('port') || 3000;
 
+  const expressApp = app.getHttpAdapter().getInstance();
+  if (typeof expressApp?.disable === 'function') {
+    expressApp.disable('x-powered-by');
+  }
+  app.use((_req: unknown, res: { setHeader: (k: string, v: string) => void }, next: () => void) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
+
   app.setGlobalPrefix(apiPrefix);
   app.enableCors({
     origin: true,

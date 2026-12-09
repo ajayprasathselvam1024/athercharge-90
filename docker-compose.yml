@@ -18,5 +18,34 @@ services:
       timeout: 5s
       retries: 15
 
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: athercharge-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      API_PREFIX: ${API_PREFIX:-api}
+      DATABASE_URL: mysql://${MYSQL_USER:-athercharge}:${MYSQL_PASSWORD:-dev_db_password_change_me}@mysql:3306/${MYSQL_DATABASE:-athercharge90}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev_only_jwt_access_secret_change_in_prod_32c}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-dev_only_jwt_refresh_secret_change_in_prod_32c}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-30d}
+      ATHER_PROVIDER_MODE: ${ATHER_PROVIDER_MODE:-mock}
+      ATHER_ENABLE_REAL_CUTOFF: ${ATHER_ENABLE_REAL_CUTOFF:-false}
+      ATHER_REQUEST_TIMEOUT_MS: ${ATHER_REQUEST_TIMEOUT_MS:-15000}
+      ATHER_STALE_READING_THRESHOLD_SEC: ${ATHER_STALE_READING_THRESHOLD_SEC:-180}
+      MONITORING_POLL_INTERVAL_SEC: ${MONITORING_POLL_INTERVAL_SEC:-30}
+      MONITORING_MAX_RETRIES: ${MONITORING_MAX_RETRIES:-3}
+      MONITORING_RETRY_BACKOFF_MS: ${MONITORING_RETRY_BACKOFF_MS:-2000}
+      APNS_ENABLED: ${APNS_ENABLED:-false}
+    ports:
+      - "${PORT:-3000}:3000"
+
 volumes:
   mysql_data:
