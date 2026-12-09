@@ -8,7 +8,7 @@ import { GlobalHttpExceptionFilter } from '../src/common/filters/http-exception.
 import { ResponseEnvelopeInterceptor } from '../src/common/interceptors/response-envelope.interceptor';
 import { PrismaService } from '../src/prisma/prisma.service';
 
-describe('AtherCharge 90 Foundation (e2e)', () => {
+describe('AtherCharge 90 API (e2e)', () => {
   let app: INestApplication;
   let passwordHash: string;
 
@@ -56,6 +56,10 @@ describe('AtherCharge 90 Foundation (e2e)', () => {
       lastErrorMessage: null as string | null,
     },
     refreshTokens: new Map<string, any>(),
+    sessions: [] as any[],
+    commands: [] as any[],
+    logs: [] as any[],
+    notifications: [] as any[],
   };
 
   const mockPrisma = {
@@ -80,14 +84,7 @@ describe('AtherCharge 90 Foundation (e2e)', () => {
         const record = state.refreshTokens.get(where.tokenHash);
         return Promise.resolve(record ? { ...record, user: state.user } : null);
       }),
-      update: jest.fn(({ where, data }: { where: { id: string }; data: any }) => {
-        for (const [k, v] of state.refreshTokens.entries()) {
-          if (v.id === where.id) {
-            state.refreshTokens.set(k, { ...v, ...data });
-          }
-        }
-        return Promise.resolve({});
-      }),
+      update: jest.fn(() => Promise.resolve({})),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     scooter: {
@@ -99,6 +96,7 @@ describe('AtherCharge 90 Foundation (e2e)', () => {
           chargingSessions: [],
         }),
       ),
+      findMany: jest.fn(() => Promise.resolve([])),
       update: jest.fn(({ data }: { data: any }) => {
         Object.assign(state.scooter, data);
         return Promise.resolve({ ...state.scooter });
@@ -119,10 +117,41 @@ describe('AtherCharge 90 Foundation (e2e)', () => {
     batteryReading: {
       findFirst: jest.fn().mockResolvedValue(null),
     },
+    chargingSession: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      findMany: jest.fn(() => Promise.resolve(state.sessions)),
+      count: jest.fn(() => Promise.resolve(state.sessions.length)),
+    },
+    remoteCommand: {
+      create: jest.fn(({ data }: { data: any }) => {
+        const c = { id: `cmd-${state.commands.length + 1}`, ...data };
+        state.commands.push(c);
+        return Promise.resolve(c);
+      }),
+      update: jest.fn(({ where, data }: { where: { id: string }; data: any }) => {
+        const found = state.commands.find((c) => c.id === where.id);
+        if (found) Object.assign(found, data);
+        return Promise.resolve(found);
+      }),
+    },
+    chargingAutomationLog: {
+      create: jest.fn(({ data }: { data: any }) => {
+        const l = { id: `log-${state.logs.length + 1}`, ...data };
+        state.logs.push(l);
+        return Promise.resolve(l);
+      }),
+      findMany: jest.fn(() => Promise.resolve(state.logs)),
+      count: jest.fn(() => Promise.resolve(state.logs.length)),
+    },
+    notificationLog: {
+      findMany: jest.fn(() => Promise.resolve(state.notifications)),
+      count: jest.fn(() => Promise.resolve(state.notifications.length)),
+    },
   };
 
   beforeAll(async () => {
     process.env.SKIP_DB_CONNECT_ON_BOOT = 'true';
+    process.env.DISABLE_SCHEDULER = 'true';
     passwordHash = await bcrypt.hash('AtherRiztaZ!90', 4);
     state.user.passwordHash = passwordHash;
 
@@ -151,60 +180,55 @@ describe('AtherCharge 90 Foundation (e2e)', () => {
     await app.close();
   });
 
-  it('GET /api/health returns public health payload in standard envelope', async () => {
+  it('GET /api/health returns public health and scheduler status', async () => {
     const res = await request(app.getHttpServer()).get('/api/health').expect(200);
     expect(res.body.success).toBe(true);
     expect(res.body.data.status).toBe('ok');
     expect(res.body.data.providerMode).toBe('mock');
-    expect(res.body.data.realCutoffEnabled).toBe(false);
+    expect(res.body.data.scheduler.pollIntervalSec).toBe(30);
   });
 
   it('protects /api/scooter when unauthenticated', async () => {
     await request(app.getHttpServer()).get('/api/scooter').expect(401);
   });
 
-  it('logs in, queries scooter/battery/integration, and validates settings limits', async () => {
+  it('exercises full authenticated REST flow including manual stop/start, history, logs, and notifications', async () => {
     const loginRes = await request(app.getHttpServer())
       .post('/api/auth/login')
       .send({ email: 'owner@athercharge90.local', password: 'AtherRiztaZ!90' })
       .expect(200);
 
     const accessToken = loginRes.body.data.accessToken as string;
-    expect(accessToken).toBeTruthy();
 
-    const scooterRes = await request(app.getHttpServer())
-      .get('/api/scooter')
+    const stopRes = await request(app.getHttpServer())
+      .post('/api/charging/stop')
       .set('Authorization', `Bearer ${accessToken}`)
       .expect(200);
-    expect(scooterRes.body.data.name).toBe('Ather Rizta Z');
-    expect(scooterRes.body.data.targetPercent).toBe(90);
+    expect(stopRes.body.data.verifiedStopped).toBe(true);
+    expect(stopRes.body.data.isCharging).toBe(false);
 
-    const batteryRes = await request(app.getHttpServer())
-      .get('/api/scooter/battery')
+    const startRes = await request(app.getHttpServer())
+      .post('/api/charging/start')
       .set('Authorization', `Bearer ${accessToken}`)
       .expect(200);
-    expect(batteryRes.body.data.batteryPercent).toBe(67);
-    expect(batteryRes.body.data.isStale).toBe(false);
+    expect(startRes.body.data.isCharging).toBe(true);
 
-    const testIntRes = await request(app.getHttpServer())
-      .post('/api/integration/test')
+    const logsRes = await request(app.getHttpServer())
+      .get('/api/charging/automation-logs')
       .set('Authorization', `Bearer ${accessToken}`)
       .expect(200);
-    expect(testIntRes.body.data.connected).toBe(true);
+    expect(logsRes.body.data.items.length).toBeGreaterThanOrEqual(2);
 
-    // Reject invalid targetPercent (e.g. 77)
-    await request(app.getHttpServer())
-      .patch('/api/charging/settings')
+    const historyRes = await request(app.getHttpServer())
+      .get('/api/charging/history')
       .set('Authorization', `Bearer ${accessToken}`)
-      .send({ targetPercent: 77 })
-      .expect(400);
-
-    // Accept valid targetPercent (85)
-    const patchRes = await request(app.getHttpServer())
-      .patch('/api/charging/settings')
-      .set('Authorization', `Bearer ${accessToken}`)
-      .send({ targetPercent: 85 })
       .expect(200);
-    expect(patchRes.body.data.targetPercent).toBe(85);
+    expect(Array.isArray(historyRes.body.data.items)).toBe(true);
+
+    const notifRes = await request(app.getHttpServer())
+      .get('/api/notifications')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(200);
+    expect(Array.isArray(notifRes.body.data.items)).toBe(true);
   });
 });

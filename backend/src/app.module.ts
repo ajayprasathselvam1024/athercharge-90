@@ -11,6 +11,10 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { AtherIntegrationModule } from './ather-integration/ather-integration.module';
 import { ScooterModule } from './scooter/scooter.module';
 import { ChargingAutomationModule } from './charging-automation/charging-automation.module';
+import { ChargingHistoryModule } from './charging-history/charging-history.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { BatteryMonitoringModule } from './battery-monitoring/battery-monitoring.module';
+import { SchedulerModule } from './scheduler/scheduler.module';
 import { HealthController } from './health.controller';
 
 @Module({
@@ -35,7 +39,11 @@ import { HealthController } from './health.controller';
     AuthModule,
     AtherIntegrationModule,
     ScooterModule,
+    NotificationsModule,
+    ChargingHistoryModule,
     ChargingAutomationModule,
+    BatteryMonitoringModule,
+    SchedulerModule,
   ],
   controllers: [HealthController],
   providers: [
